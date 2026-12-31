@@ -34,6 +34,10 @@ export type Product = {
 export type Inquiry = {
   id: string; pid: string; supplier: string; url: string; body: string;
   channel: string; status: string; updated: string;
+  /** Supplier email, when one is known. */
+  email?: string;
+  /** Set by the site when an email went out. */
+  sentAt?: string; sentTo?: string; sentBy?: string;
 };
 
 export type Meta = { lastRun?: string; summary?: string };

@@ -3,7 +3,7 @@ import { STAGES } from "./constants";
 import type { Inquiry, Meta, Product } from "./types";
 
 export type Session = { email: string; mustChange: boolean };
-export type Loaded = { mode: "database" | "sample"; user: Session; products: Product[]; inquiries: Inquiry[]; meta: Meta };
+export type Loaded = { mode: "database" | "sample"; mail: boolean; user: Session; products: Product[]; inquiries: Inquiry[]; meta: Meta };
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message?: string) { super(message || code); }
@@ -41,9 +41,10 @@ type RawRow = { id: string; data: Record<string, unknown> };
 
 export const api = {
   async load(): Promise<Loaded> {
-    const v = await call<{ mode: Loaded["mode"]; user: Session; products: RawRow[]; inquiries: RawRow[]; meta: Meta }>("/api/data");
+    const v = await call<{ mode: Loaded["mode"]; mail?: boolean; user: Session; products: RawRow[]; inquiries: RawRow[]; meta: Meta }>("/api/data");
     return {
       mode: v.mode,
+      mail: !!v.mail,
       user: v.user,
       meta: v.meta || {},
       products: v.products.map((r) => normalise(r.id, r.data || {})).filter((p) => p.name),
@@ -56,7 +57,8 @@ export const api = {
   requestResearch: (name: string, requirements: string) => call<{ ok: true; id: string }>("/api/products", "POST", { name, requirements }),
   setStage: (id: string, stage: string) => call<{ ok: true }>(`/api/products/${encodeURIComponent(id)}`, "PATCH", { stage }),
   deleteSearch: (id: string) => call<{ ok: true }>(`/api/products/${encodeURIComponent(id)}`, "DELETE", {}),
-  saveInquiry: (id: string, d: { pid: string; supplier: string; url: string; body: string; status: string }) =>
+  saveInquiry: (id: string, d: { pid: string; supplier: string; url: string; email?: string; body: string; status: string }) =>
     call<{ ok: true }>(`/api/inquiries/${encodeURIComponent(id)}`, "PUT", d),
+  sendInquiry: (id: string) => call<{ ok: true; to: string }>(`/api/inquiries/${encodeURIComponent(id)}/send`, "POST", {}),
   deleteInquiry: (id: string) => call<{ ok: true }>(`/api/inquiries/${encodeURIComponent(id)}`, "DELETE", {}),
 };

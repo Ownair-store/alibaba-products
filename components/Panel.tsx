@@ -27,6 +27,7 @@ export default function Panel() {
   const [products, setProducts] = useState<Product[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [meta, setMeta] = useState<Meta>({});
+  const [mailOn, setMailOn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -34,6 +35,7 @@ export default function Panel() {
     try {
       const d = await api.load();
       setMode(d.mode);
+      setMailOn(d.mail);
       setUser(d.user);
       setProducts(d.products);
       setInquiries(d.inquiries.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))));
@@ -204,12 +206,28 @@ export default function Panel() {
 
   const saveInquiry = async (d: InquiryDraft, status: string) => {
     const id = d.id || `${d.pid}-${Date.now().toString(36)}`;
-    const ok = await run(() => api.saveInquiry(id, { pid: d.pid, supplier: d.supplier, url: d.url, body: d.body, status }), status === "Approved" ? "Inquiry approved." : "Draft saved.");
+    const ok = await run(() => api.saveInquiry(id, { pid: d.pid, supplier: d.supplier, url: d.url, email: d.email || "", body: d.body, status }), status === "Approved" ? "Inquiry approved." : "Draft saved.");
     if (ok) { setOpen(false); setView("inq"); }
   };
 
   const setInquiryStatus = (m: Inquiry, status: string, done: string) =>
-    run(() => api.saveInquiry(m.id, { pid: m.pid, supplier: m.supplier, url: m.url, body: m.body, status }), done);
+    run(() => api.saveInquiry(m.id, { pid: m.pid, supplier: m.supplier, url: m.url, email: m.email || "", body: m.body, status }), done);
+
+  // Sending asks for a second click within six seconds, and shows the address it will go to.
+  const [sendArmed, setSendArmed] = useState<string | null>(null);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!sendArmed) return;
+    const t = setTimeout(() => setSendArmed(null), 6000);
+    return () => clearTimeout(t);
+  }, [sendArmed]);
+  const sendEmail = async (m: Inquiry) => {
+    if (sendingId) return;
+    if (sendArmed !== m.id) { setSendArmed(m.id); return; }
+    setSendArmed(null); setSendingId(m.id);
+    await run(() => api.sendInquiry(m.id), `Email sent to ${m.email}.`, "The email could not be sent. Nothing was marked as sent.");
+    setSendingId(null);
+  };
 
   const deleteSearch = async (id: string) => {
     const ok = await run(() => api.deleteSearch(id), "Search deleted.", "Couldn't delete. Try again.");
@@ -407,18 +425,27 @@ export default function Panel() {
       {view === "inq" && (
         <section className="view card">
           <h2>Supplier inquiries</h2>
-          <p>Saved here with your enquiry message. Nothing goes to a supplier from this site. Send approved inquiries through your Alibaba account, then mark them as sent.</p>
+          <p>Saved here with your enquiry message. An approved inquiry that has an email address can be sent from here with Send email; each one is sent once, and only when you click. Alibaba suppliers without an email are messaged through your Alibaba account, then marked as sent.</p>
+          {!mailOn && <p className="banner">Email sending is not set up yet, so the Send email button is hidden. Add the mailbox settings in Vercel to turn it on.</p>}
           <div className="queue">
             {inquiries.length ? inquiries.map((m) => {
               const p = products.find((x) => x.id === m.pid);
               return (
                 <div className="qitem" key={m.id}>
                   <div><b>{m.supplier || "Supplier"}</b> · {p ? p.name : m.pid}<br />
-                    <small>{m.channel || "Alibaba message"} · {m.status || "Draft"}{m.updated ? " · " + m.updated : ""}</small></div>
+                    <small>
+                      {m.sentAt ? `Sent by email to ${m.sentTo || m.email} on ${m.sentAt}` : `${m.channel || "Alibaba message"} · ${m.status || "Draft"}${m.updated ? " · " + m.updated : ""}`}
+                      {!m.sentAt && m.email ? ` · ${m.email}` : ""}
+                    </small></div>
                   <div className="qbtns">
                     <button className="btn ghost sm" type="button" onClick={() => openDrawer({ kind: "inquiry", draft: m })}>Open</button>
                     {m.status === "Draft" && <button className="btn sm" type="button" onClick={() => setInquiryStatus(m, "Approved", "Inquiry approved.")}>Approve</button>}
-                    {m.status === "Approved" && <button className="btn sm" type="button" onClick={() => setInquiryStatus(m, "Sent", "Marked as sent.")}>Mark as sent</button>}
+                    {m.status === "Approved" && m.email && mailOn && (
+                      <button className="btn sm" type="button" disabled={sendingId === m.id} onClick={() => sendEmail(m)}>
+                        {sendingId === m.id ? "Sending…" : sendArmed === m.id ? `Click again to send to ${m.email}` : "Send email"}
+                      </button>
+                    )}
+                    {m.status === "Approved" && <button className="btn ghost sm" type="button" onClick={() => setInquiryStatus(m, "Sent", "Marked as sent.")}>Mark as sent</button>}
                   </div>
                 </div>
               );

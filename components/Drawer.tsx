@@ -198,10 +198,11 @@ type FormProps = {
 export function InquiryForm({ draft, productName, onClose, onSave, onDelete, onToast }: FormProps) {
   const [supplier, setSupplier] = useState(draft.supplier);
   const [url, setUrl] = useState(draft.url);
+  const [email, setEmail] = useState(draft.email || "");
   const [body, setBody] = useState(draft.body);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
-  const current = (): InquiryDraft => ({ ...draft, supplier: supplier.trim(), url: url.trim(), body });
+  const current = (): InquiryDraft => ({ ...draft, supplier: supplier.trim(), url: url.trim(), email: email.trim(), body });
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(body); onToast("Message copied."); }
@@ -225,6 +226,9 @@ export function InquiryForm({ draft, productName, onClose, onSave, onDelete, onT
             <input className="field" id="isup" type="text" ref={first} value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Supplier name or Alibaba store" /></div>
           <div><label htmlFor="iurl">Alibaba link</label>
             <input className="field" id="iurl" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.alibaba.com/…" /></div>
+          <div><label htmlFor="iemail">Supplier email (needed for Send email)</label>
+            <input className="field" id="iemail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@supplier.com" /></div>
+          {draft.sentAt && <p className="note" style={{ margin: 0 }}>Sent by email to {draft.sentTo || draft.email} on {draft.sentAt}.</p>}
           <div><label htmlFor="ibody">Message</label>
             <textarea className="field" id="ibody" value={body} onChange={(e) => setBody(e.target.value)} /></div>
           <div className="dact">
