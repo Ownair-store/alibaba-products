@@ -105,8 +105,9 @@ export default function Panel() {
     if (skip !== "cat" && f.cat && p.cat !== f.cat) return false;
     if (f.reg && p.region !== f.reg) return false;
     if (q) {
+      // Every word typed must appear somewhere, in any order: "food processor" finds "food waste processor".
       const hay = [p.name, p.ref, p.use, p.cat, p.region, p.vendor, ...(p.suppliers || []).map((s) => s.name)].join(" ").toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!q.split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
     }
     return true;
   }, [f]);
@@ -389,6 +390,17 @@ export default function Panel() {
           <ProductList products={shown} loading={loading} error={error} animKey={animKey}
             emptyText="No products match. Clear the filters or try another search."
             onOpen={(id) => openDrawer({ kind: "product", id })} />
+          {!loading && !error && f.q.trim() && (
+            <p className="note searchnote">
+              Search looks only through the products already saved here; it does not search Alibaba or the web.{" "}
+              {shown.length === 0 && "To have a new product researched, send it to the next morning scan: "}
+              {shown.length === 0 && (
+                <button className="btn ghost sm" type="button" onClick={() => { setSname(f.q.trim().slice(0, 120)); document.getElementById("sname")?.focus(); document.getElementById("srch")?.scrollIntoView({ block: "center" }); }}>
+                  Put “{f.q.trim().slice(0, 40)}” in Source a product
+                </button>
+              )}
+            </p>
+          )}
         </section>
       )}
 
