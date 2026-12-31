@@ -1,35 +1,29 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FLOW, HI, SHORT, STATUS, WEIGHTS, inquiryBody, isDemandUnique, isRejected, today } from "@/lib/constants";
-import { store, supabase } from "@/lib/store";
+import { ApiError, api, type Session } from "@/lib/api";
+import { FLOW, HI, SHORT, STATUS, WEIGHTS, inquiryBody, isDemandUnique, isRejected } from "@/lib/constants";
 import type { Inquiry, Meta, Product } from "@/lib/types";
+import Account from "./Account";
 import { InquiryForm, ProductReport, type InquiryDraft } from "./Drawer";
 import Login from "./Login";
 import ProductList from "./ProductList";
 import { Count, ScoreRing } from "./ui";
 
-type View = "active" | "rejected" | "inq" | "how";
+type View = "active" | "mine" | "rejected" | "inq" | "how";
 type Filters = { st: string; stage: string; cat: string; reg: string; q: string; sort: string; layout: "table" | "cards" };
-type DrawerState = { kind: "product"; id: string } | { kind: "inquiry"; draft: InquiryDraft } | null;
+type DrawerState = { kind: "product"; id: string } | { kind: "inquiry"; draft: InquiryDraft } | { kind: "account" } | null;
+/** loading: first request in flight. out: signed out. nodb: production without a database. */
+type Gate = "loading" | "in" | "out" | "nodb";
 
 const NO_FILTERS = { st: "", stage: "", cat: "", reg: "", q: "" };
-const TABS: [View, string][] = [["active", "Opportunities"], ["rejected", "Rejected"], ["inq", "Supplier inquiries"], ["how", "How it works"]];
-
-function slug(name: string) {
-  return (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "product") + "-" + Date.now().toString(36);
-}
+const TABS: [View, string][] = [["active", "Opportunities"], ["mine", "My searches"], ["rejected", "Rejected"], ["inq", "Supplier inquiries"], ["how", "How it works"]];
+const isMine = (p: Product) => p.origin === "request";
 
 export default function Panel() {
-  /* ---------- sign-in (Supabase only) ---------- */
-  const [signedIn, setSignedIn] = useState<boolean | null>(supabase ? null : true);
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSignedIn(!!data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => setSignedIn(!!session));
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
   /* ---------- data ---------- */
+  const [gate, setGate] = useState<Gate>("loading");
+  const [mode, setMode] = useState<"database" | "sample">("database");
+  const [user, setUser] = useState<Session | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [meta, setMeta] = useState<Meta>({});
@@ -38,18 +32,30 @@ export default function Panel() {
 
   const reload = useCallback(async () => {
     try {
-      const d = await store.load();
+      const d = await api.load();
+      setMode(d.mode);
+      setUser(d.user);
       setProducts(d.products);
       setInquiries(d.inquiries.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))));
       setMeta(d.meta);
       setError("");
-    } catch {
-      setError("The product list could not be loaded. Check your connection and reload the page.");
+      setGate("in");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setGate("out");
+      else if (e instanceof ApiError && e.status === 503) setGate("nodb");
+      else { setError("The product list could not be loaded. Check your connection and reload the page."); setGate((g) => (g === "loading" ? "in" : g)); }
     } finally {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { if (signedIn) reload(); }, [signedIn, reload]);
+  useEffect(() => { reload(); }, [reload]);
+
+  // Pick up the daily scan's new products when someone comes back to the tab.
+  useEffect(() => {
+    const onFocus = () => { if (gate === "in" && document.visibilityState === "visible") reload(); };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => document.removeEventListener("visibilitychange", onFocus);
+  }, [gate, reload]);
 
   /* ---------- view state ---------- */
   const [view, setView] = useState<View>("active");
@@ -60,7 +66,6 @@ export default function Panel() {
   const [open, setOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const [toastOn, setToastOn] = useState(false);
-  const [requests, setRequests] = useState<{ id: string; name: string }[]>([]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
 
@@ -81,20 +86,24 @@ export default function Panel() {
   }, []);
 
   /* ---------- derived lists ---------- */
-  const active = useMemo(() => products.filter((p) => !isRejected(p)), [products]);
-  const rejected = useMemo(
-    () => products.filter(isRejected).sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))),
+  // Opportunities are what the daily scan found. Typed searches are kept apart in "My searches".
+  const active = useMemo(() => products.filter((p) => !isRejected(p) && !isMine(p)), [products]);
+  const mine = useMemo(
+    () => products.filter(isMine).sort((a, b) => String(b.added || "").localeCompare(String(a.added || "")) || b.id.localeCompare(a.id)),
     [products],
   );
-  const cats = useMemo(() => [...new Set(products.map((p) => p.cat).filter(Boolean))].sort(), [products]);
-  const regs = useMemo(() => [...new Set(products.map((p) => p.region).filter(Boolean))].sort(), [products]);
+  const rejected = useMemo(
+    () => products.filter((p) => isRejected(p) && !isMine(p)).sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))),
+    [products],
+  );
+  const cats = useMemo(() => [...new Set(active.map((p) => p.cat).filter(Boolean))].sort(), [active]);
+  const regs = useMemo(() => [...new Set(active.map((p) => p.region).filter(Boolean))].sort(), [active]);
 
   const shown = useMemo(() => {
     const q = f.q.toLowerCase();
     const sc = (p: Product) => (typeof p.score === "number" ? p.score : -1);
     const list = active.filter((p) => {
       if (f.st === "hi" && !((p.score ?? -1) >= HI)) return false;
-      if (f.st === "req" && p.origin !== "request") return false;
       if (f.st === "du" && !isDemandUnique(p)) return false;
       if (f.st === "sup" && !(p.suppliers || []).length) return false;
       if (f.st && STATUS[f.st] && p.st !== f.st) return false;
@@ -117,7 +126,6 @@ export default function Panel() {
 
   const tiles: [string, number, string][] = [
     ["", active.length, "All opportunities"],
-    ["req", active.filter((p) => p.origin === "request").length, "Your requests"],
     ["hi", active.filter((p) => (p.score ?? -1) >= HI).length, `Score ${HI} or more`],
     ["du", active.filter(isDemandUnique).length, "In demand and unique"],
     ["open", active.filter((p) => p.st === "open").length, STATUS.open.label],
@@ -126,6 +134,7 @@ export default function Panel() {
     ["sup", active.filter((p) => (p.suppliers || []).length > 0).length, "With Alibaba factories"],
   ];
   const anyFilter = !!(f.st || f.stage || f.cat || f.reg || f.q);
+  const cards = narrow || f.layout === "cards";
 
   /* ---------- tabs underline ---------- */
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -134,7 +143,7 @@ export default function Panel() {
     const t = tabRefs.current[view];
     if (t) setInk({ x: t.offsetLeft, w: t.offsetWidth });
   }, [view]);
-  useLayoutEffect(moveInk, [moveInk, active.length, rejected.length, inquiries.length, signedIn]);
+  useLayoutEffect(moveInk, [moveInk, active.length, mine.length, rejected.length, inquiries.length, gate]);
   useEffect(() => {
     window.addEventListener("resize", moveInk);
     document.fonts?.ready.then(moveInk);
@@ -142,63 +151,65 @@ export default function Panel() {
   }, [moveInk]);
 
   /* ---------- drawer ---------- */
+  const mustChange = !!user?.mustChange;
   const openDrawer = (d: DrawerState) => {
     if (!open) lastFocus.current = document.activeElement as HTMLElement;
     setDrawer(d); setOpen(true);
   };
   const closeDrawer = useCallback(() => {
+    if (mustChange) return; // the temporary password has to be replaced first
     setOpen(false);
     const el = lastFocus.current;
     if (el && document.contains(el)) el.focus();
     lastFocus.current = null;
-  }, []);
+  }, [mustChange]);
   useEffect(() => {
     document.documentElement.classList.toggle("lock", open);
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && open) closeDrawer(); };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [open, closeDrawer]);
+  useEffect(() => { if (gate === "in" && mustChange) { setDrawer({ kind: "account" }); setOpen(true); } }, [gate, mustChange]);
 
   const drawerProduct = drawer?.kind === "product" ? products.find((p) => p.id === drawer.id) : undefined;
 
   /* ---------- actions ---------- */
-  const fail = () => toast("Couldn't save. Check your connection and try again.");
-
-  const setStage = async (p: Product, stage: string) => {
-    try { await store.updateProduct(p.id, { stage, updated: today() }); await reload(); toast(`Stage saved: ${stage}.`); } catch { fail(); }
+  /** Runs a change, then reloads. A 401 sends the person back to the sign-in screen. */
+  const run = async (work: () => Promise<unknown>, done: string, failed = "Couldn't save. Check your connection and try again.") => {
+    try {
+      await work();
+      await reload();
+      if (done) toast(done);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setGate("out");
+      else toast(e instanceof ApiError && e.message && e.message !== e.code ? e.message : failed);
+      return false;
+    }
   };
 
   const approve = async (p: Product, picks: number[]) => {
     if (!picks.length) { toast("Tick at least one factory first."); return; }
-    try {
+    await run(async () => {
       for (const k of picks) {
         const x = (p.suppliers || [])[k];
-        await store.saveInquiry(`${p.id}-${k}`, {
-          pid: p.id, supplier: x.name || `Factory ${k + 1}`, url: x.url || "", body: inquiryBody(p),
-          channel: "Alibaba message", status: "Approved", updated: today(),
-        });
+        await api.saveInquiry(`${p.id}-${k}`, { pid: p.id, supplier: x.name || `Factory ${k + 1}`, url: /^https:\/\//.test(x.url || "") ? (x.url as string) : "", body: inquiryBody(p), status: "Approved" });
       }
-      await reload();
-      toast(`${picks.length} factor${picks.length === 1 ? "y" : "ies"} approved. See Supplier inquiries.`);
-    } catch { fail(); }
+    }, `${picks.length} factor${picks.length === 1 ? "y" : "ies"} approved. See Supplier inquiries.`);
   };
 
   const saveInquiry = async (d: InquiryDraft, status: string) => {
     const id = d.id || `${d.pid}-${Date.now().toString(36)}`;
-    try {
-      await store.saveInquiry(id, { pid: d.pid, supplier: d.supplier, url: d.url, body: d.body, channel: "Alibaba message", status, updated: today() });
-      await reload(); closeDrawer(); setView("inq");
-      toast(status === "Approved" ? "Inquiry approved." : "Draft saved.");
-    } catch { fail(); }
+    const ok = await run(() => api.saveInquiry(id, { pid: d.pid, supplier: d.supplier, url: d.url, body: d.body, status }), status === "Approved" ? "Inquiry approved." : "Draft saved.");
+    if (ok) { setOpen(false); setView("inq"); }
   };
 
-  const deleteInquiry = async (id: string) => {
-    try { await store.deleteInquiry(id); await reload(); closeDrawer(); toast("Inquiry deleted."); } catch { toast("Couldn't delete. Try again."); }
-  };
+  const setInquiryStatus = (m: Inquiry, status: string, done: string) =>
+    run(() => api.saveInquiry(m.id, { pid: m.pid, supplier: m.supplier, url: m.url, body: m.body, status }), done);
 
-  const approveInquiry = async (m: Inquiry) => {
-    const { id, ...rest } = m;
-    try { await store.saveInquiry(id, { ...rest, status: "Approved", updated: today() }); await reload(); toast("Inquiry approved."); } catch { fail(); }
+  const deleteSearch = async (id: string) => {
+    const ok = await run(() => api.deleteSearch(id), "Search deleted.", "Couldn't delete. Try again.");
+    if (ok && drawer?.kind === "product" && drawer.id === id) setOpen(false);
   };
 
   const [sname, setSname] = useState("");
@@ -208,28 +219,33 @@ export default function Panel() {
     e.preventDefault();
     const name = sname.trim();
     if (!name || sending) return;
-    if (products.some((p) => p.origin === "request" && p.research === "running" && p.ref.toLowerCase() === name.toLowerCase())) {
+    if (mine.some((p) => p.research === "running" && p.ref.toLowerCase() === name.toLowerCase())) {
       toast(`“${name}” is already waiting for the next scan.`); return;
     }
     setSending(true);
-    const id = slug(name);
-    try {
-      await store.createProduct(id, {
-        name, ref: name, vendor: "", cat: "Your requests", region: "Global", use: "", price: "",
-        seen: "Requested in the panel", st: "unk", note: "", added: today(), updated: today(),
-        stage: "Indian market research", score: null, origin: "request", research: "running",
-        requirements: snotes.trim().slice(0, 400),
-      });
-      await reload();
-      setRequests((r) => [{ id, name }, ...r]);
-      setSname(""); setSnotes("");
-      toast("Request saved. The next scan researches it.");
-    } catch { fail(); } finally { setSending(false); }
+    const ok = await run(() => api.requestResearch(name, snotes.trim()), "Request saved. The next scan researches it.");
+    if (ok) { setSname(""); setSnotes(""); setView("mine"); setAnimKey((k) => k + 1); }
+    setSending(false);
+  };
+
+  const signOut = async () => {
+    try { await api.logout(); } catch { /* the cookie is cleared either way on the next load */ }
+    setProducts([]); setInquiries([]); setUser(null); setOpen(false); setGate("out");
   };
 
   /* ---------- render ---------- */
-  if (signedIn === null) return <div className="wrap"><p className="empty">Loading…</p></div>;
-  if (!signedIn) return <Login />;
+  if (gate === "loading") return <div className="wrap"><p className="empty">Loading…</p></div>;
+  if (gate === "out") return <Login onDone={() => { setLoading(true); setGate("loading"); reload(); }} />;
+  if (gate === "nodb")
+    return (
+      <div className="wrap login">
+        <div className="card">
+          <div className="eyebrow">Ownair · Seznik global sourcing</div>
+          <h1>Alibaba Products</h1>
+          <p>The database is not connected to this site yet. In Vercel, open Storage, connect the database to this project, then redeploy.</p>
+        </div>
+      </div>
+    );
 
   return (
     <div className="wrap">
@@ -244,12 +260,18 @@ export default function Panel() {
         </div>
         <div className="topside">
           <span className="badge"><i className="dot" aria-hidden="true" />Daily scan on · factories contacted only after your approval</span>
-          {supabase && <button className="btn ghost sm onhead" type="button" onClick={() => supabase?.auth.signOut()}>Sign out</button>}
+          {mode === "database" && user && (
+            <div className="who">
+              <span>{user.email}</span>
+              <button className="btn ghost sm onhead" type="button" onClick={() => openDrawer({ kind: "account" })}>Password</button>
+              <button className="btn ghost sm onhead" type="button" onClick={signOut}>Sign out</button>
+            </div>
+          )}
         </div>
       </header>
 
-      {store.mode === "local" && (
-        <p className="banner">Sample data. Changes you make here are kept in this browser only, until the database is connected.</p>
+      {mode === "sample" && (
+        <p className="banner">Local sample data. No database is connected, so changes are lost when the server restarts.</p>
       )}
 
       <section className="src" aria-labelledby="srch">
@@ -259,31 +281,19 @@ export default function Panel() {
           <li>You tick which to contact</li><li>Messages go out after approval</li><li>Catalogues compared, best-fit model picked</li>
         </ol>
         <form onSubmit={submitRequest}>
-          <input className="field" id="sname" type="text" value={sname} onChange={(e) => setSname(e.target.value)} placeholder="Product name, e.g. cordless garment steamer" aria-label="Product name" required />
-          <input className="field" id="snotes" type="text" value={snotes} onChange={(e) => setSnotes(e.target.value)} placeholder="Must-haves, target price or quantity (optional)" aria-label="Requirements" />
+          <input className="field" id="sname" type="text" maxLength={120} value={sname} onChange={(e) => setSname(e.target.value)} placeholder="Product name, e.g. cordless garment steamer" aria-label="Product name" required />
+          <input className="field" id="snotes" type="text" maxLength={400} value={snotes} onChange={(e) => setSnotes(e.target.value)} placeholder="Must-haves, target price or quantity (optional)" aria-label="Requirements" />
           <button className="btn" type="submit" disabled={sending}>Request research</button>
         </form>
-        {requests.length > 0 && (
-          <div className="runs">
-            {requests.map((r) => (
-              <div className="run" key={r.id}>
-                <span><b>{r.name}</b> · Saved. It will be researched in the next scan.</span>
-                <span className="runbtns">
-                  <button className="btn ghost sm" type="button" onClick={() => openDrawer({ kind: "product", id: r.id })}>Open</button>
-                  <button className="btn ghost sm" type="button" onClick={() => setRequests((v) => v.filter((x) => x.id !== r.id))}>Clear</button>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       <nav className="tabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} className="tab" role="tab" type="button" aria-selected={view === k} ref={(el) => { tabRefs.current[k] = el; }}
-            onClick={() => { setView(k); if (k === "active") setAnimKey((n) => n + 1); }}>
+            onClick={() => { setView(k); setAnimKey((n) => n + 1); }}>
             {label}
             {k === "active" && <span>{active.length}</span>}
+            {k === "mine" && <span>{mine.length}</span>}
             {k === "rejected" && <span>{rejected.length}</span>}
             {k === "inq" && <span>{inquiries.length}</span>}
           </button>
@@ -299,7 +309,7 @@ export default function Panel() {
               return (
                 <button key={s} className={"pstep" + (n ? "" : " zero")} type="button" title={s} aria-pressed={f.stage === s}
                   onClick={() => filter({ stage: f.stage === s ? "" : s })}>
-                  <b>{loading ? 0 : <Count key={"p" + (loading ? 0 : 1)} n={n} />}</b><span>{SHORT[s]}</span>
+                  <b>{loading ? 0 : <Count n={n} />}</b><span>{SHORT[s]}</span>
                 </button>
               );
             })}
@@ -333,8 +343,18 @@ export default function Panel() {
             <span className="hint">{loading ? "Loading products…" : error ? "" : `${shown.length} of ${active.length} shown`}</span>
           </div>
 
-          <ProductList products={shown} total={active.length} loading={loading} error={error} cards={narrow || f.layout === "cards"} animKey={animKey}
+          <ProductList products={shown} loading={loading} error={error} cards={cards} animKey={animKey}
+            emptyText="No products match. Clear the filters or try another search."
             onOpen={(id) => openDrawer({ kind: "product", id })} />
+        </section>
+      )}
+
+      {view === "mine" && (
+        <section className="view stack">
+          <p className="note" style={{ margin: 0 }}>Products you typed into Source a product. They are kept apart from the daily scan&apos;s list, and you can delete any of them.</p>
+          <ProductList products={mine} loading={loading} error={error} cards={cards} animKey={animKey}
+            emptyText="Nothing here yet. Type a product into Source a product and it appears in this list."
+            onOpen={(id) => openDrawer({ kind: "product", id })} onDelete={deleteSearch} />
         </section>
       )}
 
@@ -361,7 +381,7 @@ export default function Panel() {
       {view === "inq" && (
         <section className="view card">
           <h2>Supplier inquiries</h2>
-          <p>Saved here with your enquiry message. Nothing goes to a supplier from this site; approved inquiries are sent separately.</p>
+          <p>Saved here with your enquiry message. Nothing goes to a supplier from this site. Send approved inquiries through your Alibaba account, then mark them as sent.</p>
           <div className="queue">
             {inquiries.length ? inquiries.map((m) => {
               const p = products.find((x) => x.id === m.pid);
@@ -371,7 +391,8 @@ export default function Panel() {
                     <small>{m.channel || "Alibaba message"} · {m.status || "Draft"}{m.updated ? " · " + m.updated : ""}</small></div>
                   <div className="qbtns">
                     <button className="btn ghost sm" type="button" onClick={() => openDrawer({ kind: "inquiry", draft: m })}>Open</button>
-                    {m.status === "Draft" && <button className="btn sm" type="button" onClick={() => approveInquiry(m)}>Approve</button>}
+                    {m.status === "Draft" && <button className="btn sm" type="button" onClick={() => setInquiryStatus(m, "Approved", "Inquiry approved.")}>Approve</button>}
+                    {m.status === "Approved" && <button className="btn sm" type="button" onClick={() => setInquiryStatus(m, "Sent", "Marked as sent.")}>Mark as sent</button>}
                   </div>
                 </div>
               );
@@ -403,17 +424,24 @@ export default function Panel() {
         <div className="drawer">
           {drawer?.kind === "product" && drawerProduct && (
             <ProductReport p={drawerProduct} onClose={closeDrawer}
-              onStage={(stage) => setStage(drawerProduct, stage)}
+              onStage={(stage) => { run(() => api.setStage(drawerProduct.id, stage), `Stage saved: ${stage}.`); }}
               onApprove={(picks) => approve(drawerProduct, picks)}
+              onDelete={isMine(drawerProduct) ? () => deleteSearch(drawerProduct.id) : undefined}
               onDraft={() => {
                 const s0 = (drawerProduct.suppliers || [])[0] || {};
-                setDrawer({ kind: "inquiry", draft: { pid: drawerProduct.id, supplier: s0.name || "", url: s0.url || "", body: inquiryBody(drawerProduct), status: "Draft" } });
+                setDrawer({ kind: "inquiry", draft: { pid: drawerProduct.id, supplier: s0.name || "", url: /^https:\/\//.test(s0.url || "") ? (s0.url as string) : "", body: inquiryBody(drawerProduct), status: "Draft" } });
               }} />
           )}
           {drawer?.kind === "inquiry" && (
             <InquiryForm key={drawer.draft.id || drawer.draft.pid} draft={drawer.draft}
               productName={products.find((p) => p.id === drawer.draft.pid)?.name || ""}
-              onClose={closeDrawer} onSave={saveInquiry} onDelete={deleteInquiry} onToast={toast} />
+              onClose={closeDrawer} onSave={saveInquiry}
+              onDelete={async (id) => { const ok = await run(() => api.deleteInquiry(id), "Inquiry deleted.", "Couldn't delete. Try again."); if (ok) setOpen(false); }}
+              onToast={toast} />
+          )}
+          {drawer?.kind === "account" && user && (
+            <Account email={user.email} mustChange={mustChange} onClose={closeDrawer}
+              onChanged={async () => { await reload(); setOpen(false); toast("Password changed."); }} />
           )}
         </div>
       </div>

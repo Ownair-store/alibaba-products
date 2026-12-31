@@ -232,3 +232,4 @@ table.list{border-collapse:collapse;width:100%;min-width:920px}
 .login .card{display:flex;flex-direction:column;gap:6px}
 @media (max-width:720px){.topside{align-items:flex-start}}
 .tiles{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;font-size:13px;color:var(--head-muted)}

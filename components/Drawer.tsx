@@ -12,9 +12,17 @@ type ReportProps = {
   onStage: (stage: string) => void;
   onApprove: (indexes: number[]) => Promise<void>;
   onDraft: () => void;
+  /** Only passed for your own typed searches. */
+  onDelete?: () => void;
 };
 
-export function ProductReport({ p, onClose, onStage, onApprove, onDraft }: ReportProps) {
+export function ProductReport({ p, onClose, onStage, onApprove, onDraft, onDelete }: ReportProps) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
   const s = STATUS[p.st] || STATUS.unk;
   const i = p.india || {}, u = p.usa || {}, n = p.innovation || {}, r = p.rec || {}, parts = p.scoreParts || {};
   const sups = p.suppliers || [];
@@ -24,7 +32,7 @@ export function ProductReport({ p, onClose, onStage, onApprove, onDraft }: Repor
   const closeRef = useRef<HTMLButtonElement>(null);
   const si = FLOW.indexOf(p.stage);
 
-  useEffect(() => { setPicked([]); closeRef.current?.focus(); }, [p.id]);
+  useEffect(() => { setPicked([]); setArmed(false); closeRef.current?.focus(); }, [p.id]);
 
   const toggle = (k: number) => setPicked((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
   const allTicked = picked.length === sups.length && sups.length > 0;
@@ -69,6 +77,11 @@ export function ProductReport({ p, onClose, onStage, onApprove, onDraft }: Repor
               {STAGES.map((x) => <option key={x}>{x}</option>)}
             </select>
             <button className="btn ghost sm" type="button" onClick={onDraft}>Draft supplier inquiry</button>
+            {onDelete && (
+              <button className="btn ghost sm" type="button" onClick={() => (armed ? onDelete() : setArmed(true))}>
+                {armed ? "Click again to delete" : "Delete this search"}
+              </button>
+            )}
           </div>
         </div>
 

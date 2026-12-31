@@ -1,9 +1,8 @@
 "use client";
 import { useState } from "react";
-import { supabase } from "@/lib/store";
+import { ApiError, api } from "@/lib/api";
 
-/** Shown only when Supabase is configured and nobody is signed in. */
-export default function Login() {
+export default function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
@@ -11,11 +10,22 @@ export default function Login() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase || busy) return;
+    if (busy) return;
     setBusy(true); setMsg("");
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) setMsg("That email and password did not match. Check them and try again.");
-    setBusy(false);
+    try {
+      await api.login(email.trim(), password);
+      setPassword("");
+      onDone();
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : "";
+      setMsg(
+        code === "locked" ? "Too many wrong attempts. Wait 15 minutes and try again."
+        : code === "invalid" ? "That email and password did not match. Check them and try again."
+        : "Couldn't sign in. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

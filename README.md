@@ -1,11 +1,46 @@
 # Alibaba Products
 
+Product discovery and Alibaba sourcing panel for Ownair and Seznik.
+Next.js (App Router, TypeScript) on Vercel, with a Neon Postgres database and its own email and password sign-in.
 
-Product discovery and Alibaba sourcing panel for Ownair and Seznik, built with Next.js (App Router, TypeScript).
-This is the website front end. It shows the product list, reports, stages and supplier inquiries.
-It does not do the research itself: the daily scan writes the data, and this site displays it.
+The site shows the product list, reports, stages and supplier inquiries, and takes approvals and research requests.
+It does not do the research: a Claude scheduled task runs the daily scan and writes the results into the database.
 
-## Run it
+## How it fits together
+
+| Part | Where | Notes |
+|---|---|---|
+| Screens | `app/`, `components/` | One page; all data comes from the API below |
+| API | `app/api/` | Runs as Vercel functions; every route needs a signed-in session |
+| Data access and sign-in | `lib/server/` | Server only, never sent to the browser |
+| Database | Neon Postgres | Tables are created automatically on first start |
+| First load of data | `data/seed.json` | Loaded once, only when the `products` table is empty |
+
+## Deploy on Vercel
+
+1. Push to GitHub; Vercel deploys the `main` branch.
+2. In Vercel, open **Storage**, select the Neon database and connect it to this project. That sets `DATABASE_URL`.
+3. Set the function region to match the database (Singapore).
+4. Redeploy. On the first request the site creates its tables and loads the product list.
+5. Add sign-in accounts (below).
+
+If no database is connected, the production site shows "The database is not connected" and serves no data.
+
+## Sign-in accounts
+
+There is no public sign-up. Accounts are rows in `app_users`.
+
+```bash
+node scripts/add-user.mjs someone@example.com "a temporary password"
+```
+
+This prints one SQL statement. Run it in the Neon SQL editor. The person signs in with the temporary password
+and must set their own (at least 10 characters) before they can continue. Running it again for the same email resets the password.
+
+Five wrong passwords lock an account for 15 minutes. Sessions last 30 days; changing a password signs out other devices.
+To remove someone: `delete from app_users where email = 'someone@example.com';`
+
+## Run locally
 
 Needs Node.js 20 or newer.
 
@@ -14,55 +49,24 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-For a production build: `npm run build` then `npm start`.
+Without `DATABASE_URL`, local development runs on the sample data in memory with no sign-in, and changes are lost on restart.
+To work against a real database, copy `.env.example` to `.env.local` and paste the pooled connection string.
 
-## Where the data comes from
+## How the lists work
 
-The site has two data sources and picks one automatically.
+- **Opportunities:** products the daily scan found.
+- **My searches:** products typed into "Source a product". They are saved with `research: "running"`; the next scan researches
+  them and sets `research: "done"`. Only these can be deleted.
+- **Rejected:** kept with the reason so the scan does not suggest them again.
+- **Supplier inquiries:** saved messages, with status Draft, Approved or Sent. The site never sends anything to a supplier.
 
-| Mode | When | What happens |
-|---|---|---|
-| Sample data | No Supabase settings | Loads `data/seed.json` (the panel's products as of 31 Dec 2026). Changes are saved in the browser only. |
-| Supabase | Both settings below are filled in | Reads and writes your Supabase project, behind an email and password sign-in. |
+## Data shape
 
-To connect Supabase:
-
-1. Run `supabase/schema.sql` in the Supabase SQL editor. It creates `products`, `inquiries` and `meta`.
-2. In Supabase, turn off public sign-ups and add your users by hand.
-3. Copy `.env.example` to `.env.local` and fill in the project URL and anon key.
-4. Restart the site.
-
-The Supabase mode was written but has not been tested against a real project yet.
-
-Each table keeps the whole record in a `data` JSON column, in the same shape the Claude panel uses,
-so the daily scan can write the same fields to either place.
-
-## Deploy to Vercel
-
-1. Push this folder to a GitHub repository.
-2. In Vercel, import the repository. No build settings need changing.
-3. Add the two `NEXT_PUBLIC_SUPABASE_...` values under Environment Variables.
-
-Do not deploy with the sample data on a public address: `data/seed.json` holds your sourcing research
-and supplier prices, and sample mode has no sign-in. Connect Supabase first, or delete the seed file.
-
-## How requests work
-
-"Request research" saves the product with `research: "running"`. Nothing is researched by the site.
-The daily scan picks up these rows on its next run, fills in the report and sets `research: "done"`.
+`products`, `inquiries` and `meta` each have `id` (text) and `data` (jsonb). The fields inside `data` are described in
+`lib/types.ts` and are the same ones the Claude panel uses, so the daily scan can write here unchanged.
 
 ## Not included
 
-- The research itself and the daily scan (they run as a Claude scheduled task).
-- Sending messages to suppliers. Approving a factory only saves an inquiry.
-- Roles. Every signed-in user can read and change everything.
-
-## Layout
-
-```
-app/            page shell and styles (globals.css)
-components/     Panel (main screen), ProductList, Drawer (report and inquiry form), Login, ui
-lib/            types, constants (stages, scoring weights), store (data sources)
-data/seed.json  sample data
-supabase/       schema.sql
-```
+- The research and the daily scan (a Claude scheduled task).
+- Sending messages to suppliers.
+- Roles: every signed-in user can read and change everything.
