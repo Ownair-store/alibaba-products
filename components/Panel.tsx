@@ -91,39 +91,46 @@ export default function Panel() {
   const cats = useMemo(() => [...new Set(active.map((p) => p.cat).filter(Boolean))].sort(), [active]);
   const regs = useMemo(() => [...new Set(active.map((p) => p.region).filter(Boolean))].sort(), [active]);
 
-  const shown = useMemo(() => {
+  /** Does a product pass the current filters? "skip" leaves one filter out, for the sidebar counts. */
+  const passes = useCallback((p: Product, skip?: "cat" | "st", stKey: string = f.st) => {
     const q = f.q.toLowerCase();
+    const st = skip === "st" ? stKey : f.st;
+    if (st === "hi" && !((p.score ?? -1) >= HI)) return false;
+    if (st === "du" && !isDemandUnique(p)) return false;
+    if (st === "sup" && !(p.suppliers || []).length) return false;
+    if (st && STATUS[st] && p.st !== st) return false;
+    if (f.stage && p.stage !== f.stage) return false;
+    if (skip !== "cat" && f.cat && p.cat !== f.cat) return false;
+    if (f.reg && p.region !== f.reg) return false;
+    if (q) {
+      const hay = [p.name, p.ref, p.use, p.cat, p.region, p.vendor, ...(p.suppliers || []).map((s) => s.name)].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }, [f]);
+
+  const shown = useMemo(() => {
     const sc = (p: Product) => (typeof p.score === "number" ? p.score : -1);
-    const list = active.filter((p) => {
-      if (f.st === "hi" && !((p.score ?? -1) >= HI)) return false;
-      if (f.st === "du" && !isDemandUnique(p)) return false;
-      if (f.st === "sup" && !(p.suppliers || []).length) return false;
-      if (f.st && STATUS[f.st] && p.st !== f.st) return false;
-      if (f.stage && p.stage !== f.stage) return false;
-      if (f.cat && p.cat !== f.cat) return false;
-      if (f.reg && p.region !== f.reg) return false;
-      if (q) {
-        const hay = [p.name, p.ref, p.use, p.cat, p.region, p.vendor, ...(p.suppliers || []).map((s) => s.name)].join(" ").toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const list = active.filter((p) => passes(p));
     list.sort(
       f.sort === "new" ? (a, b) => String(b.added || "").localeCompare(String(a.added || "")) || sc(b) - sc(a)
       : f.sort === "stage" ? (a, b) => FLOW.indexOf(b.stage) - FLOW.indexOf(a.stage) || sc(b) - sc(a)
       : (a, b) => sc(b) - sc(a),
     );
     return list;
-  }, [active, f]);
+  }, [active, f, passes]);
 
+  // Sidebar counts follow the other filters, so each number is what a click would show.
+  const inCat = active.filter((p) => passes(p, "cat"));
+  const stCount = (k: string) => active.filter((p) => passes(p, "st", k)).length;
   const tiles: [string, number, string][] = [
-    ["", active.length, "All daily finds"],
-    ["hi", active.filter((p) => (p.score ?? -1) >= HI).length, `Score ${HI} or more`],
-    ["du", active.filter(isDemandUnique).length, "In demand and unique"],
-    ["open", active.filter((p) => p.st === "open").length, STATUS.open.label],
-    ["part", active.filter((p) => p.st === "part").length, STATUS.part.label],
-    ["unk", active.filter((p) => p.st === "unk").length, STATUS.unk.label],
-    ["sup", active.filter((p) => (p.suppliers || []).length > 0).length, "With Alibaba factories"],
+    ["", stCount(""), "All daily finds"],
+    ["hi", stCount("hi"), `Score ${HI} or more`],
+    ["du", stCount("du"), "In demand and unique"],
+    ["open", stCount("open"), STATUS.open.label],
+    ["part", stCount("part"), STATUS.part.label],
+    ["unk", stCount("unk"), STATUS.unk.label],
+    ["sup", stCount("sup"), "With Alibaba factories"],
   ];
   const anyFilter = !!(f.st || f.stage || f.cat || f.reg || f.q);
   const stats: [number, string][] = [
@@ -324,10 +331,10 @@ export default function Panel() {
           <aside className="side" aria-label="Filters">
             <div className="sgroup">
               <h2>Categories</h2>
-              <button className="sbtn" type="button" aria-pressed={!f.cat} onClick={() => filter({ cat: "" })}><span>All categories</span><span>{active.length}</span></button>
+              <button className="sbtn" type="button" aria-pressed={!f.cat} onClick={() => filter({ cat: "" })}><span>All categories</span><span>{inCat.length}</span></button>
               {cats.map((c) => (
                 <button className="sbtn" type="button" key={c} aria-pressed={f.cat === c} onClick={() => filter({ cat: f.cat === c ? "" : c })}>
-                  <span>{c}</span><span>{active.filter((p) => p.cat === c).length}</span>
+                  <span>{c}</span><span>{inCat.filter((p) => p.cat === c).length}</span>
                 </button>
               ))}
             </div>
