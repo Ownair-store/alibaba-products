@@ -71,5 +71,6 @@ To work against a real database, copy `.env.example` to `.env.local` and paste t
 - Sending messages to suppliers.
 - Roles: every signed-in user can read and change everything.
 
-## Author
+## Authors
 - Ownair Store
+- Tejas Yadav
