@@ -1,23 +1,32 @@
 "use client";
 import { useEffect, useState } from "react";
-import { STATUS, isDemandUnique } from "@/lib/constants";
+import { HI, STATUS, isDemandUnique, isRejected } from "@/lib/constants";
 import type { Product } from "@/lib/types";
-import { ScoreRing, StageCell } from "./ui";
 
 type Props = {
   products: Product[];
   loading: boolean;
   error: string;
-  cards: boolean;
-  /** Changing this replays the row entrance animation. */
+  /** Changing this replays the card entrance animation. */
   animKey: number;
   emptyText: string;
   onOpen: (id: string) => void;
-  /** When given, each row gets a Delete button (used for your own searches). */
+  /** When given, each card gets a Delete button (used for your own searches). */
   onDelete?: (id: string) => void;
 };
 
-export default function ProductList({ products, loading, error, cards, animKey, emptyText, onOpen, onDelete }: Props) {
+/** One line about the first Alibaba factory: count, minimum order and price. */
+function factoryLine(p: Product) {
+  const list = p.suppliers || [];
+  if (!list.length) return "No Alibaba factories listed yet";
+  const first = list[0];
+  const parts = [`${list.length} factor${list.length === 1 ? "y" : "ies"}`];
+  if (first.moq) parts.push(`MOQ ${first.moq}`);
+  if (first.price) parts.push(first.price);
+  return parts.join(" · ");
+}
+
+export default function ProductList({ products, loading, error, animKey, emptyText, onOpen, onDelete }: Props) {
   // Delete asks for a second click within four seconds.
   const [armed, setArmed] = useState<string | null>(null);
   useEffect(() => {
@@ -26,80 +35,70 @@ export default function ProductList({ products, loading, error, cards, animKey, 
     return () => clearTimeout(t);
   }, [armed]);
 
-  let body;
-  if (error) {
-    body = <tr className="plain"><td colSpan={5} className="empty">{error}</td></tr>;
-  } else if (loading) {
-    body = Array.from({ length: 5 }, (_, k) => (
-      <tr className="plain" aria-hidden="true" key={k}>
-        <td className="c-score"><span className="sk c" /></td>
-        <td className="c-name"><span className="sk" style={{ width: "70%" }} /><span className="sk" style={{ width: "45%", marginTop: 8 }} /></td>
-        <td className="c-use"><span className="sk" /><span className="sk" style={{ width: "80%", marginTop: 8 }} /></td>
-        <td className="c-india"><span className="sk" style={{ width: "60%" }} /></td>
-        <td className="c-stage"><span className="sk" style={{ width: "70%" }} /></td>
-      </tr>
-    ));
-  } else if (!products.length) {
-    body = <tr className="plain"><td colSpan={5} className="empty">{emptyText}</td></tr>;
-  } else {
-    body = products.map((p, i) => {
-      const s = STATUS[p.st] || STATUS.unk;
-      const n = (p.suppliers || []).length;
-      return (
-        <tr
-          key={p.id}
-          tabIndex={0}
-          style={{ ["--i" as string]: Math.min(i, 14) }}
-          onClick={() => onOpen(p.id)}
-          onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(p.id); }}
-        >
-          <td className="c-score"><ScoreRing p={p} /></td>
-          <td className="c-name">
-            <div className="pname">{p.name}</div>
-            <div className="pref">{p.ref}</div>
-            <div className="chips">
-              {p.research === "running" && <span className="pill s-unk">Queued for the next scan</span>}
-              {p.research === "failed" && <span className="pill s-crowd">Research failed</span>}
-              {isDemandUnique(p) && <span className="pill s-open">In demand and unique</span>}
-              <span className="chip">{p.cat}</span>
-              <span className="chip">{p.region}</span>
-              {n > 0 && <span className="chip">{n} factor{n === 1 ? "y" : "ies"}</span>}
+  if (error) return <p className="gridmsg">{error}</p>;
+  if (loading)
+    return (
+      <div className="grid" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, k) => (
+          <div className="pcard" key={k}>
+            <div className="pthumb"><span className="sk" style={{ width: "50%" }} /><span className="sk" style={{ width: 44, height: 34 }} /></div>
+            <div className="pbody">
+              <span className="sk" /><span className="sk" style={{ width: "70%" }} />
+              <span className="sk" style={{ width: "45%", height: 20 }} /><span className="sk" style={{ width: "60%" }} />
             </div>
-          </td>
-          <td className="c-use">{p.use}</td>
-          <td className="c-india">
-            <span className={"pill " + s.cls}>{s.label}</span>
-            <div className="note c-note">{p.note}</div>
-          </td>
-          <td className="c-stage">
-            <StageCell p={p} />
-            {onDelete && (
-              <div style={{ marginTop: 10 }}>
-                <button
-                  className="btn ghost sm"
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (armed === p.id) { setArmed(null); onDelete(p.id); } else setArmed(p.id);
-                  }}
-                >
-                  {armed === p.id ? "Click again to delete" : "Delete"}
-                </button>
-              </div>
-            )}
-          </td>
-        </tr>
-      );
-    });
-  }
+          </div>
+        ))}
+      </div>
+    );
+  if (!products.length) return <p className="gridmsg">{emptyText}</p>;
+
   return (
-    <div className={"tablebox" + (cards ? " cards" : "")}>
-      <table className="list">
-        <thead>
-          <tr><th>Score</th><th>Product</th><th>What it does</th><th>India today</th><th>Sourcing stage</th></tr>
-        </thead>
-        <tbody key={animKey} className="anim">{body}</tbody>
-      </table>
+    <div className="grid anim" key={animKey}>
+      {products.map((p, i) => {
+        const s = STATUS[p.st] || STATUS.unk;
+        const rejected = isRejected(p);
+        return (
+          <article className="pcard" key={p.id} style={{ ["--i" as string]: Math.min(i, 14) }}>
+            <div className="pthumb">
+              <div className="ptags">
+                <span className="pcat">{p.cat}</span>
+                {!rejected && typeof p.score === "number" && p.score >= HI && <span className="ptop">Top find</span>}
+              </div>
+              <div className="pscore" role="img" aria-label={typeof p.score === "number" ? `Score ${p.score} out of 100` : "No score yet"}>
+                <b>{typeof p.score === "number" ? p.score : "n/a"}</b>
+                <span>score / 100</span>
+              </div>
+            </div>
+            <div className="pbody">
+              <h3 className="ptitle">{p.name}</h3>
+              <div className="pprice">
+                <b>{p.price || "Price not shown"}</b>
+                <span>Retail price · {p.region}</span>
+              </div>
+              <div className="chips">
+                <span className={"pill " + s.cls}>{s.label}</span>
+                {p.research === "running" && <span className="pill s-unk">Queued for the next scan</span>}
+                {p.research === "failed" && <span className="pill s-crowd">Research failed</span>}
+                {isDemandUnique(p) && <span className="pill s-open">In demand and unique</span>}
+              </div>
+              <span className="pfact">{factoryLine(p)}</span>
+              <span className="pstage">{rejected ? "Rejected" : p.stage || "Discovered"}</span>
+              <div className="pbtns">
+                <button className="btn ghost" type="button" onClick={() => onOpen(p.id)}>View details</button>
+                {onDelete && (
+                  <button
+                    className="btn ghost sm"
+                    type="button"
+                    onClick={() => { if (armed === p.id) { setArmed(null); onDelete(p.id); } else setArmed(p.id); }}
+                  >
+                    {armed === p.id ? "Click again to delete" : "Delete"}
+                  </button>
+                )}
+              </div>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

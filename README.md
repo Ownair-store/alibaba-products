@@ -1,4 +1,4 @@
-# Alibaba Products
+# Alibaba Aur 40 Products
 
 Product discovery and Alibaba sourcing panel for Ownair and Seznik.
 Next.js (App Router, TypeScript) on Vercel, with a Neon Postgres database and its own email and password sign-in.

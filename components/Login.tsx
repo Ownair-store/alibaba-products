@@ -32,7 +32,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
     <div className="wrap login">
       <form className="card" onSubmit={submit}>
         <div className="eyebrow">Ownair · Seznik global sourcing</div>
-        <h1>Alibaba Products</h1>
+        <h1>Alibaba Aur 40 Products</h1>
         <p>Sign in to see the product list.</p>
         <div className="dlg">
           <div><label htmlFor="lemail">Email</label>

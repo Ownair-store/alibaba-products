@@ -10,13 +10,13 @@ import ProductList from "./ProductList";
 import { Count, ScoreRing } from "./ui";
 
 type View = "active" | "mine" | "rejected" | "inq" | "how";
-type Filters = { st: string; stage: string; cat: string; reg: string; q: string; sort: string; layout: "table" | "cards" };
+type Filters = { st: string; stage: string; cat: string; reg: string; q: string; sort: string };
 type DrawerState = { kind: "product"; id: string } | { kind: "inquiry"; draft: InquiryDraft } | { kind: "account" } | null;
 /** loading: first request in flight. out: signed out. nodb: production without a database. */
 type Gate = "loading" | "in" | "out" | "nodb";
 
 const NO_FILTERS = { st: "", stage: "", cat: "", reg: "", q: "" };
-const TABS: [View, string][] = [["active", "Opportunities"], ["mine", "My searches"], ["rejected", "Rejected"], ["inq", "Supplier inquiries"], ["how", "How it works"]];
+const TABS: [View, string][] = [["active", "Daily finds"], ["mine", "My searches"], ["rejected", "Rejected"], ["inq", "Supplier inquiries"], ["how", "How it works"]];
 const isMine = (p: Product) => p.origin === "request";
 
 export default function Panel() {
@@ -59,9 +59,8 @@ export default function Panel() {
 
   /* ---------- view state ---------- */
   const [view, setView] = useState<View>("active");
-  const [f, setF] = useState<Filters>({ ...NO_FILTERS, sort: "score", layout: "table" });
+  const [f, setF] = useState<Filters>({ ...NO_FILTERS, sort: "score" });
   const [animKey, setAnimKey] = useState(0);
-  const [narrow, setNarrow] = useState(false);
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [open, setOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
@@ -77,13 +76,6 @@ export default function Panel() {
 
   /** Change filters and replay the list animation. */
   const filter = (patch: Partial<Filters>) => { setF((v) => ({ ...v, ...patch })); setAnimKey((k) => k + 1); };
-
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width:760px)");
-    const on = () => setNarrow(mq.matches);
-    on(); mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
 
   /* ---------- derived lists ---------- */
   // Opportunities are what the daily scan found. Typed searches are kept apart in "My searches".
@@ -125,7 +117,7 @@ export default function Panel() {
   }, [active, f]);
 
   const tiles: [string, number, string][] = [
-    ["", active.length, "All opportunities"],
+    ["", active.length, "All daily finds"],
     ["hi", active.filter((p) => (p.score ?? -1) >= HI).length, `Score ${HI} or more`],
     ["du", active.filter(isDemandUnique).length, "In demand and unique"],
     ["open", active.filter((p) => p.st === "open").length, STATUS.open.label],
@@ -134,7 +126,12 @@ export default function Panel() {
     ["sup", active.filter((p) => (p.suppliers || []).length > 0).length, "With Alibaba factories"],
   ];
   const anyFilter = !!(f.st || f.stage || f.cat || f.reg || f.q);
-  const cards = narrow || f.layout === "cards";
+  const stats: [number, string][] = [
+    [products.length, "products tracked"],
+    [active.filter((p) => p.st === "open").length, "not found in India"],
+    [products.filter((p) => !isRejected(p) && (p.suppliers || []).length > 0).length, "with Alibaba factories"],
+    [products.filter(isRejected).length, "rejected"],
+  ];
 
   /* ---------- tabs underline ---------- */
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -241,93 +238,118 @@ export default function Panel() {
       <div className="wrap login">
         <div className="card">
           <div className="eyebrow">Ownair · Seznik global sourcing</div>
-          <h1>Alibaba Products</h1>
+          <h1>Alibaba Aur 40 Products</h1>
           <p>The database is not connected to this site yet. In Vercel, open Storage, connect the database to this project, then redeploy.</p>
         </div>
       </div>
     );
 
   return (
-    <div className="wrap">
-      <header className="top">
-        <div>
-          <div className="eyebrow">Ownair · Seznik global sourcing</div>
-          <h1>Alibaba Products</h1>
-          <p>
-            India first, USA second, Alibaba third. Every product is scored out of 100 and tracked from discovery to launch.{" "}
-            {meta.lastRun ? `Last scan: ${meta.lastRun}. ${meta.summary || ""}` : "Scanned every morning."}
-          </p>
+    <div className="shell">
+      <div className="util">
+        <div className="util-in">
+          <span>Oratech Lifestyle · product sourcing desk</span>
+          <span>{meta.lastRun ? `Last scan ${meta.lastRun}${meta.summary ? " · " + meta.summary : ""}` : "Scanned every morning"}</span>
         </div>
-        <div className="topside">
-          <span className="badge"><i className="dot" aria-hidden="true" />Daily scan on · factories contacted only after your approval</span>
+      </div>
+
+      <header className="hdr">
+        <div className="hdr-in">
+          <div className="brand">
+            <span className="mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></svg>
+            </span>
+            <span className="bname">Alibaba Aur 40 Products</span>
+          </div>
+          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); setView("active"); setAnimKey((k) => k + 1); }}>
+            <input id="q" type="search" value={f.q} placeholder="Search product, brand, supplier or use" aria-label="Search products"
+              onChange={(e) => { setF((v) => ({ ...v, q: e.target.value })); if (view !== "active") setView("active"); }} />
+            <button type="submit">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+              Search
+            </button>
+          </form>
           {mode === "database" && user && (
             <div className="who">
               <span>{user.email}</span>
-              <button className="btn ghost sm onhead" type="button" onClick={() => openDrawer({ kind: "account" })}>Password</button>
-              <button className="btn ghost sm onhead" type="button" onClick={signOut}>Sign out</button>
+              <button className="btn ghost sm" type="button" onClick={() => openDrawer({ kind: "account" })}>Password</button>
+              <button className="btn ghost sm" type="button" onClick={signOut}>Sign out</button>
             </div>
           )}
         </div>
+        <nav className="tabs" role="tablist">
+          {TABS.map(([k, label]) => (
+            <button key={k} className="tab" role="tab" type="button" aria-selected={view === k} ref={(el) => { tabRefs.current[k] = el; }}
+              onClick={() => { setView(k); setAnimKey((n) => n + 1); }}>
+              {label}
+              {k === "active" && <span>{active.length}</span>}
+              {k === "mine" && <span>{mine.length}</span>}
+              {k === "rejected" && <span>{rejected.length}</span>}
+              {k === "inq" && <span>{inquiries.length}</span>}
+            </button>
+          ))}
+          <span className="ink" aria-hidden="true" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} />
+        </nav>
       </header>
 
-      {mode === "sample" && (
-        <p className="banner">Local sample data. No database is connected, so changes are lost when the server restarts.</p>
-      )}
-
-      <section className="src" aria-labelledby="srch">
-        <h2 id="srch">Source a product</h2>
-        <ol className="flow">
-          <li>Type the product</li><li>The next scan researches it</li><li>Alibaba factories are listed</li>
-          <li>You tick which to contact</li><li>Messages go out after approval</li><li>Catalogues compared, best-fit model picked</li>
-        </ol>
-        <form onSubmit={submitRequest}>
-          <input className="field" id="sname" type="text" maxLength={120} value={sname} onChange={(e) => setSname(e.target.value)} placeholder="Product name, e.g. cordless garment steamer" aria-label="Product name" required />
-          <input className="field" id="snotes" type="text" maxLength={400} value={snotes} onChange={(e) => setSnotes(e.target.value)} placeholder="Must-haves, target price or quantity (optional)" aria-label="Requirements" />
-          <button className="btn" type="submit" disabled={sending}>Request research</button>
-        </form>
+      <section className="hero">
+        <div className="hero-in">
+          <div className="hero-text">
+            <h1>New products from around the world, checked against India</h1>
+            <p>Every morning the scan adds new finds, checks whether they already sell in India and lists Alibaba factories for the strongest ones. Factories are contacted only after your approval.</p>
+            <div className="stats">
+              {stats.map(([n, label]) => (
+                <div key={label}><b>{loading ? 0 : <Count n={n} />}</b><span>{label}</span></div>
+              ))}
+            </div>
+          </div>
+          <form className="reqbox" onSubmit={submitRequest} aria-labelledby="srch">
+            <h2 id="srch">Source a product</h2>
+            <p>Type a product and its must-haves. The next morning scan researches it and lists factories.</p>
+            <label htmlFor="sname">Product name</label>
+            <input className="field" id="sname" type="text" maxLength={120} value={sname} onChange={(e) => setSname(e.target.value)} placeholder="For example: cordless garment steamer" required />
+            <label htmlFor="snotes">Must-haves, target price or quantity (optional)</label>
+            <input className="field" id="snotes" type="text" maxLength={400} value={snotes} onChange={(e) => setSnotes(e.target.value)} placeholder="For example: 6 litre, glass window" />
+            <button className="btn" type="submit" disabled={sending}>Request research</button>
+          </form>
+        </div>
       </section>
 
-      <nav className="tabs" role="tablist">
-        {TABS.map(([k, label]) => (
-          <button key={k} className="tab" role="tab" type="button" aria-selected={view === k} ref={(el) => { tabRefs.current[k] = el; }}
-            onClick={() => { setView(k); setAnimKey((n) => n + 1); }}>
-            {label}
-            {k === "active" && <span>{active.length}</span>}
-            {k === "mine" && <span>{mine.length}</span>}
-            {k === "rejected" && <span>{rejected.length}</span>}
-            {k === "inq" && <span>{inquiries.length}</span>}
-          </button>
-        ))}
-        <span className="ink" aria-hidden="true" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} />
-      </nav>
+      <main className="main">
+        {mode === "sample" && (
+          <p className="banner">Local sample data. No database is connected, so changes are lost when the server restarts.</p>
+        )}
 
+        {view === "active" && (
+          <aside className="side" aria-label="Filters">
+            <div className="sgroup">
+              <h2>Categories</h2>
+              <button className="sbtn" type="button" aria-pressed={!f.cat} onClick={() => filter({ cat: "" })}><span>All categories</span><span>{active.length}</span></button>
+              {cats.map((c) => (
+                <button className="sbtn" type="button" key={c} aria-pressed={f.cat === c} onClick={() => filter({ cat: f.cat === c ? "" : c })}>
+                  <span>{c}</span><span>{active.filter((p) => p.cat === c).length}</span>
+                </button>
+              ))}
+            </div>
+            <div className="sgroup">
+              <h2>Shortlists</h2>
+              {tiles.map(([k, n, label]) => (
+                <button className="sbtn" type="button" key={k || "all"} aria-pressed={f.st === k} onClick={() => filter({ st: k })}>
+                  <span>{label}</span><span>{n}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
+
+        <div className="content">
       {view === "active" && (
         <section className="view stack">
-          <div className="pipe" aria-label="Sourcing pipeline">
-            {FLOW.map((s) => {
-              const n = active.filter((p) => p.stage === s).length;
-              return (
-                <button key={s} className={"pstep" + (n ? "" : " zero")} type="button" title={s} aria-pressed={f.stage === s}
-                  onClick={() => filter({ stage: f.stage === s ? "" : s })}>
-                  <b>{loading ? 0 : <Count n={n} />}</b><span>{SHORT[s]}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="tiles">
-            {tiles.map(([k, n, label]) => (
-              <button key={k || "all"} className="tile" type="button" aria-pressed={f.st === k}
-                onClick={() => filter(k ? { st: k } : { ...NO_FILTERS })}>
-                <b>{loading ? 0 : <Count n={n} />}</b><span>{label}</span>
-              </button>
-            ))}
-          </div>
-
           <div className="bar">
-            <input className="field" id="q" type="search" value={f.q} onChange={(e) => setF((v) => ({ ...v, q: e.target.value }))} placeholder="Search product, brand, supplier or use" aria-label="Search products" />
-            <select className="field" id="cat" aria-label="Category" value={f.cat} onChange={(e) => filter({ cat: e.target.value })}>
-              <option value="">All categories</option>{cats.map((c) => <option key={c}>{c}</option>)}
+            <h2 className="listhead">Daily finds</h2>
+            <select className="field" id="stage" aria-label="Sourcing stage" value={f.stage} onChange={(e) => filter({ stage: e.target.value })}>
+              <option value="">All stages</option>
+              {FLOW.map((s) => <option key={s} value={s}>{SHORT[s] || s} ({active.filter((p) => p.stage === s).length})</option>)}
             </select>
             <select className="field" id="reg" aria-label="Region" value={f.reg} onChange={(e) => filter({ reg: e.target.value })}>
               <option value="">All regions</option>{regs.map((c) => <option key={c}>{c}</option>)}
@@ -335,15 +357,11 @@ export default function Panel() {
             <select className="field" id="sort" aria-label="Sort" value={f.sort} onChange={(e) => filter({ sort: e.target.value })}>
               <option value="score">Sort: highest score</option><option value="new">Sort: newest</option><option value="stage">Sort: furthest stage</option>
             </select>
-            <div className="seg" role="group" aria-label="Layout">
-              <button type="button" aria-pressed={f.layout === "table"} onClick={() => filter({ layout: "table" })}>Table</button>
-              <button type="button" aria-pressed={f.layout === "cards"} onClick={() => filter({ layout: "cards" })}>Cards</button>
-            </div>
             {anyFilter && <button className="btn ghost sm" type="button" onClick={() => filter({ ...NO_FILTERS })}>Clear filters</button>}
             <span className="hint">{loading ? "Loading products…" : error ? "" : `${shown.length} of ${active.length} shown`}</span>
           </div>
 
-          <ProductList products={shown} loading={loading} error={error} cards={cards} animKey={animKey}
+          <ProductList products={shown} loading={loading} error={error} animKey={animKey}
             emptyText="No products match. Clear the filters or try another search."
             onOpen={(id) => openDrawer({ kind: "product", id })} />
         </section>
@@ -351,8 +369,9 @@ export default function Panel() {
 
       {view === "mine" && (
         <section className="view stack">
+          <h2 className="listhead">My searches</h2>
           <p className="note" style={{ margin: 0 }}>Products you typed into Source a product. They are kept apart from the daily scan&apos;s list, and you can delete any of them.</p>
-          <ProductList products={mine} loading={loading} error={error} cards={cards} animKey={animKey}
+          <ProductList products={mine} loading={loading} error={error} animKey={animKey}
             emptyText="Nothing here yet. Type a product into Source a product and it appears in this list."
             onOpen={(id) => openDrawer({ kind: "product", id })} onDelete={deleteSearch} />
         </section>
@@ -418,6 +437,9 @@ export default function Panel() {
           </div>
         </section>
       )}
+
+        </div>
+      </main>
 
       <div className={"scrim" + (open ? " on" : "")} role="dialog" aria-modal="true" aria-labelledby="dtitle" aria-hidden={!open}
         onClick={(e) => { if (e.target === e.currentTarget) closeDrawer(); }}>
