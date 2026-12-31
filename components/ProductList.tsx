@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { HI, STATUS, isDemandUnique, isRejected } from "@/lib/constants";
 import type { Product } from "@/lib/types";
+import { ProductPhoto } from "./ui";
 
 type Props = {
   products: Product[];
@@ -59,6 +60,7 @@ export default function ProductList({ products, loading, error, animKey, emptyTe
         const rejected = isRejected(p);
         return (
           <article className="pcard" key={p.id} style={{ ["--i" as string]: Math.min(i, 14) }}>
+            <ProductPhoto src={p.img} alt={p.name} className="pphoto" />
             <div className="pthumb">
               <div className="ptags">
                 <span className="pcat">{p.cat}</span>

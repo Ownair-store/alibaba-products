@@ -482,6 +482,7 @@ export default function Panel() {
             <ProductReport p={drawerProduct} onClose={closeDrawer}
               onStage={(stage) => { run(() => api.setStage(drawerProduct.id, stage), `Stage saved: ${stage}.`); }}
               onApprove={(picks) => approve(drawerProduct, picks)}
+              onImage={(img) => { run(() => api.setImage(drawerProduct.id, img), img ? "Photo saved." : "Photo removed."); }}
               onDelete={isMine(drawerProduct) ? () => deleteSearch(drawerProduct.id) : undefined}
               onDraft={() => {
                 const s0 = (drawerProduct.suppliers || [])[0] || {};

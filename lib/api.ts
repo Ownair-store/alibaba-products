@@ -56,6 +56,7 @@ export const api = {
   changePassword: (current: string, next: string) => call<{ ok: true }>("/api/auth/password", "POST", { current, next }),
   requestResearch: (name: string, requirements: string) => call<{ ok: true; id: string }>("/api/products", "POST", { name, requirements }),
   setStage: (id: string, stage: string) => call<{ ok: true }>(`/api/products/${encodeURIComponent(id)}`, "PATCH", { stage }),
+  setImage: (id: string, img: string) => call<{ ok: true }>(`/api/products/${encodeURIComponent(id)}`, "PATCH", { img }),
   deleteSearch: (id: string) => call<{ ok: true }>(`/api/products/${encodeURIComponent(id)}`, "DELETE", {}),
   saveInquiry: (id: string, d: { pid: string; supplier: string; url: string; email?: string; body: string; status: string }) =>
     call<{ ok: true }>(`/api/inquiries/${encodeURIComponent(id)}`, "PUT", d),

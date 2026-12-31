@@ -78,3 +78,14 @@ export function ExtLink({ text, href }: { text: string; href?: string }) {
   const u = safeUrl(href);
   return u ? <a href={u} target="_blank" rel="noopener noreferrer">{text}</a> : <>{text}</>;
 }
+
+/** A product photo from a link. Shows nothing if there is no link or the picture fails to load. */
+export function ProductPhoto({ src, alt, className }: { src?: string; alt: string; className: string }) {
+  const u = safeUrl(src);
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setBad(false); }, [u]);
+  if (!u || bad) return null;
+  // The pictures sit on other sites, so a plain img is used and no referrer is sent.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <div className={className}><img src={u} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} /></div>;
+}

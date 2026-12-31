@@ -8,6 +8,8 @@ export type Product = {
   id: string;
   name: string; ref: string; vendor: string; cat: string; region: string;
   use: string; price: string; seen: string; note: string;
+  /** Link to one product photo (https), shown on the card. */
+  img?: string;
   /** India availability: open | part | crowd | taken | unk */
   st: string;
   stage: string;

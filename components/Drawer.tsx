@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FLOW, HI, STAGES, STATUS, WEIGHTS, isRejected, safeUrl } from "@/lib/constants";
 import type { Inquiry, Product } from "@/lib/types";
-import { ExtLink, KV, ScoreRing, StageSegs } from "./ui";
+import { ExtLink, KV, ProductPhoto, ScoreRing, StageSegs } from "./ui";
 
 /* ---------- product report ---------- */
 
@@ -12,11 +12,15 @@ type ReportProps = {
   onStage: (stage: string) => void;
   onApprove: (indexes: number[]) => Promise<void>;
   onDraft: () => void;
+  /** Saves the photo link ("" removes it). */
+  onImage: (img: string) => void;
   /** Only passed for your own typed searches. */
   onDelete?: () => void;
 };
 
-export function ProductReport({ p, onClose, onStage, onApprove, onDraft, onDelete }: ReportProps) {
+export function ProductReport({ p, onClose, onStage, onApprove, onDraft, onImage, onDelete }: ReportProps) {
+  const [img, setImg] = useState(p.img || "");
+  useEffect(() => { setImg(p.img || ""); }, [p.id, p.img]);
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
@@ -89,8 +93,15 @@ export function ProductReport({ p, onClose, onStage, onApprove, onDraft, onDelet
         {p.requirements && <div className="sec"><h3>Your requirements</h3><p style={{ margin: 0 }}>{p.requirements}</p></div>}
 
         <div className="sec" id="sec-1"><h3><em>1</em>Product overview</h3>
+          <ProductPhoto src={p.img} alt={p.name} className="dphoto" />
           <KV pairs={[["What it is", p.use], ["Problem it solves", p.problem], ["What makes it unique", p.unique], ["Global price", p.price], ["Where seen", p.seen]]} />
         </div>
+
+        <form className="photoform" onSubmit={(e) => { e.preventDefault(); onImage(img.trim()); }}>
+          <label htmlFor="pimg" className="note">Photo link</label>
+          <input className="field" id="pimg" type="url" value={img} onChange={(e) => setImg(e.target.value)} placeholder="https://… link to a product picture" />
+          <button className="btn ghost sm" type="submit" disabled={img.trim() === (p.img || "")}>Save photo</button>
+        </form>
 
         <div className="sec" id="sec-2"><h3><em>2</em>Indian market</h3>
           <p style={{ margin: "0 0 10px" }}><span className={"pill " + s.cls}>{s.label}</span></p>
