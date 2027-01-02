@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { FLOW, HI, STAGES, STATUS, WEIGHTS, isRejected, safeUrl, supplierEmail } from "@/lib/constants";
-import type { Inquiry, Product, Supplier } from "@/lib/types";
+import { FLOW, HI, STAGES, STATUS, WEIGHTS, isRejected, safeUrl } from "@/lib/constants";
+import type { Inquiry, Product } from "@/lib/types";
 import { ExtLink, KV, ProductPhoto, ScoreRing, StageSegs } from "./ui";
 
 /* ---------- product report ---------- */
@@ -120,21 +120,15 @@ export function ProductReport({ p, onClose, onStage, onApprove, onDraft, onImage
               <div className="sups">
                 {sups.map((x, k) => {
                   const t = /manuf/i.test(x.type || "") ? "t-mfr" : /trad/i.test(x.type || "") ? "t-trd" : "t-unv";
-                  const rows: [string, string | undefined][] = [["Location", x.location], ["Years", x.years], ["Verified", x.verified], ["MOQ", x.moq], ["Price", x.price], ["OEM/ODM", x.oem], ["Certificates", x.certs], ["Lead time", x.lead], ["Contact", x.contact], ["Phone", x.phone]];
-                  const shown = rows.filter((row) => row[1] && row[1] !== "Not found");
-                  const mail = supplierEmail(x.email);
-                  const site = safeUrl(x.website);
+                  const rows: [string, string | undefined][] = [["Location", x.location], ["Years", x.years], ["Verified", x.verified], ["MOQ", x.moq], ["Price", x.price], ["OEM/ODM", x.oem], ["Certificates", x.certs], ["Lead time", x.lead], ["Email", x.email]];
+                  const shown = rows.filter((row) => row[1]);
                   return (
                     <div className="sup" key={k}>
                       <div className="suphead">
                         <div><ExtLink text={x.name && x.name !== "Not shown" ? x.name : `Alibaba listing ${k + 1}`} href={x.url} /></div>
                         <span className={"tag " + t}>{x.type || "Not verified"}</span>
                       </div>
-                      <dl>
-                        {shown.map(([a, b]) => <div key={a} style={{ display: "contents" }}><dt>{a}</dt><dd>{b}</dd></div>)}
-                        <dt>Email</dt><dd>{mail ? <a href={`mailto:${mail}`}>{mail}</a> : "Not found yet"}</dd>
-                        {site && <><dt>Website</dt><dd><ExtLink text={site.replace(/^https?:\/\//, "").replace(/\/$/, "")} href={site} /></dd></>}
-                      </dl>
+                      {shown.length > 0 && <dl>{shown.map(([a, b]) => <div key={a} style={{ display: "contents" }}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>}
                       {x.notes && <div className="note">{x.notes}</div>}
                       {canPick && (
                         <label htmlFor={`pick-${k}`}>
@@ -150,7 +144,7 @@ export function ProductReport({ p, onClose, onStage, onApprove, onDraft, onImage
                 <div className="dact" style={{ marginTop: 12 }}>
                   <button className="btn" type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onApprove(picked); } finally { setBusy(false); } }}>Approve ticked factories</button>
                   <button className="btn ghost" type="button" onClick={() => setPicked(allTicked ? [] : sups.map((_, k) => k))}>{allTicked ? "Untick all" : "Tick all"}</button>
-                  <span className="note">Approved factories are saved under Supplier inquiries with your enquiry message. Nothing is sent from this site.</span>
+                  <span className="note">Approved factories are saved under Supplier inquiries with your enquiry message and, where the scan found one, the factory&apos;s email. Nothing is sent until you click Send email there.</span>
                 </div>
               )}
             </>
@@ -206,15 +200,13 @@ export type InquiryDraft = Omit<Inquiry, "id" | "updated" | "channel"> & { id?: 
 type FormProps = {
   draft: InquiryDraft;
   productName: string;
-  /** The product's factories and businesses, to pick one and fill its details. */
-  suppliers?: Supplier[];
   onClose: () => void;
   onSave: (d: InquiryDraft, status: string) => void;
   onDelete: (id: string) => void;
   onToast: (m: string) => void;
 };
 
-export function InquiryForm({ draft, productName, suppliers = [], onClose, onSave, onDelete, onToast }: FormProps) {
+export function InquiryForm({ draft, productName, onClose, onSave, onDelete, onToast }: FormProps) {
   const [supplier, setSupplier] = useState(draft.supplier);
   const [url, setUrl] = useState(draft.url);
   const [email, setEmail] = useState(draft.email || "");
@@ -222,14 +214,6 @@ export function InquiryForm({ draft, productName, suppliers = [], onClose, onSav
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   const current = (): InquiryDraft => ({ ...draft, supplier: supplier.trim(), url: url.trim(), email: email.trim(), body });
-
-  const pick = (k: number) => {
-    const x = suppliers[k];
-    if (!x) return;
-    setSupplier(x.name && x.name !== "Not shown" ? x.name : "");
-    setUrl(/^https:\/\//.test(x.url || "") ? (x.url as string) : "");
-    setEmail(supplierEmail(x.email));
-  };
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(body); onToast("Message copied."); }
@@ -249,15 +233,6 @@ export function InquiryForm({ draft, productName, suppliers = [], onClose, onSav
       </div>
       <div className="dbody">
         <div className="dlg">
-          {suppliers.length > 0 && (
-            <div><label htmlFor="ipick">Pick a factory or business</label>
-              <select className="field" id="ipick" defaultValue="" onChange={(e) => { if (e.target.value !== "") pick(Number(e.target.value)); }}>
-                <option value="">Choose one to fill its name, link and email</option>
-                {suppliers.map((x, k) => (
-                  <option key={k} value={k}>{(x.name && x.name !== "Not shown" ? x.name : `Listing ${k + 1}`) + (supplierEmail(x.email) ? " · " + supplierEmail(x.email) : " · no email yet")}</option>
-                ))}
-              </select></div>
-          )}
           <div><label htmlFor="isup">Supplier</label>
             <input className="field" id="isup" type="text" ref={first} value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Supplier name or Alibaba store" /></div>
           <div><label htmlFor="iurl">Alibaba link</label>

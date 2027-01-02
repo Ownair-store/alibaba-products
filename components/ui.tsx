@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FLOW, HI, isRejected, safeUrl } from "@/lib/constants";
 import type { Product } from "@/lib/types";
 
@@ -79,24 +79,13 @@ export function ExtLink({ text, href }: { text: string; href?: string }) {
   return u ? <a href={u} target="_blank" rel="noopener noreferrer">{text}</a> : <>{text}</>;
 }
 
-/** A product photo from a link. Shows a loading shimmer until the picture arrives, and nothing if there is no link or it fails. */
+/** A product photo from a link. Shows nothing if there is no link or the picture fails to load. */
 export function ProductPhoto({ src, alt, className }: { src?: string; alt: string; className: string }) {
   const u = safeUrl(src);
-  const [state, setState] = useState<"load" | "ok" | "bad">("load");
-  const ref = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    // A picture that is already in the browser's cache is complete before onLoad can fire.
-    const el = ref.current;
-    setState(el && el.complete && el.naturalWidth > 0 ? "ok" : "load");
-  }, [u]);
-  if (!u || state === "bad") return null;
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setBad(false); }, [u]);
+  if (!u || bad) return null;
   // The pictures sit on other sites, so a plain img is used and no referrer is sent.
-  return (
-    <div className={`${className} ph${state === "ok" ? " ready" : ""}`}>
-      {state !== "ok" && <span className="phload" role="status" aria-label="Loading photo"><i /></span>}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={ref} src={u} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer"
-        onLoad={() => setState("ok")} onError={() => setState("bad")} />
-    </div>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <div className={className}><img src={u} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} /></div>;
 }
