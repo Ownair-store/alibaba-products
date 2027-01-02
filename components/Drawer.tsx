@@ -204,9 +204,21 @@ type FormProps = {
   onSave: (d: InquiryDraft, status: string) => void;
   onDelete: (id: string) => void;
   onToast: (m: string) => void;
+  /** Is a mailbox set up on the site? */
+  mailOn: boolean;
+  /** Saves the inquiry as approved and sends it by email. */
+  onSend: (d: InquiryDraft) => Promise<void>;
 };
 
-export function InquiryForm({ draft, productName, onClose, onSave, onDelete, onToast }: FormProps) {
+export function InquiryForm({ draft, productName, onClose, onSave, onDelete, onToast, mailOn, onSend }: FormProps) {
+  // Sending asks for a second click within six seconds.
+  const [armed, setArmed] = useState(false);
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 6000);
+    return () => clearTimeout(t);
+  }, [armed]);
   const [supplier, setSupplier] = useState(draft.supplier);
   const [url, setUrl] = useState(draft.url);
   const [email, setEmail] = useState(draft.email || "");
@@ -248,6 +260,23 @@ export function InquiryForm({ draft, productName, onClose, onSave, onDelete, onT
             <button className="btn ghost" type="button" onClick={copy}>Copy message</button>
             {draft.id && <button className="btn ghost" type="button" onClick={() => onDelete(draft.id as string)}>Delete</button>}
           </div>
+          {draft.status !== "Sent" && (
+            <div className="sendrow">
+              <button className="btn" type="button" disabled={!mailOn || sending || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(email.trim()) || !body.trim()}
+                onClick={async () => {
+                  if (!armed) { setArmed(true); return; }
+                  setArmed(false); setSending(true);
+                  try { await onSend(current()); } finally { setSending(false); }
+                }}>
+                {sending ? "Sending…" : armed ? `Click again to send to ${email.trim()}` : "Approve and send email"}
+              </button>
+              <span className="note">
+                {!mailOn ? "Email sending is not set up on this site yet. Add the mailbox settings in Vercel to use this button."
+                  : !email.trim() ? "Add the supplier's email above to send from here."
+                  : "Sends this message once, from the company mailbox, and marks the inquiry as sent."}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </>

@@ -1,4 +1,4 @@
-import type { Product } from "./types";
+import type { Product, Supplier } from "./types";
 
 export const STATUS: Record<string, { label: string; cls: string }> = {
   open: { label: "Not found in India", cls: "s-open" },
@@ -48,41 +48,65 @@ export function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function inquiryBody(p: Product) {
-  return `Hello,
+/** A value the scan wrote that carries real information (not "Not shown" and the like). */
+const known = (v?: string) => (v && !/^(not shown|not found|not in source|n\/a|unknown|-)?$/i.test(v.trim()) ? v.trim() : "");
 
-We are an established Indian consumer appliance and lifestyle brand operating under OWNAIR and SEZNIK.
-
-We are looking for innovative products and new technologies for the Indian market.
-
-We came across your ${p.name.toLowerCase()} and would like to explore a potential sourcing partnership.
-
-Please share:
-
-1. Your latest product catalogue.
-2. FOB pricing for different quantities.
-3. MOQ and sample cost.
-4. Complete product specifications.
-5. Product demonstration videos.
-6. Available certifications and test reports.
-7. OEM/ODM and customisation options.
-8. Production lead time.
-9. Your best-selling products.
-10. Any new technologies or upcoming products you manufacture.
-
-We would also like to know whether the product uses any exclusive or patented technology, and whether you already export to India.
-
-We are particularly interested in innovative products that can be introduced into the Indian market.
-
-Looking forward to your response.
-
-Regards,
-Product Sourcing Team
-Oratech Lifestyle Pvt. Ltd.`;
+/** "Shenzhen Neakasa Technology Co., Ltd." becomes "Shenzhen Neakasa Technology". Empty when the name is not a company name. */
+export function supplierShortName(name?: string) {
+  const n = known(name).replace(/\s*\(.*?\)\s*/g, " ").trim();
+  if (!n || /^not shown|listing|only$/i.test(n) || /\blisting\b/i.test(n)) return "";
+  return n.replace(/[,\s]*(co\.?,?\s*ltd\.?|company limited|limited|ltd\.?|inc\.?|factory)\s*$/i, "").replace(/[,\s]+$/, "").trim();
 }
 
-/** The first email address written in a supplier's email field, or "" if there is none. */
-export function supplierEmail(v?: string): string {
-  const m = (v || "").match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/);
-  return m ? m[0] : "";
+/** The product's name as it reads inside a sentence: no bracketed aside, lower-case first letter. */
+function productPhrase(p: Product) {
+  const n = (p.name || "product").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  return /^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n;
+}
+
+/** Subject line for an inquiry email. */
+export function inquirySubject(p: Pick<Product, "name">) {
+  const n = (p.name || "product").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  return `${n.length > 70 ? n.slice(0, 67).trimEnd() + "…" : n}: price, MOQ and sample for India`;
+}
+
+/**
+ * The first message to a factory. It names the factory and its own listing, repeats the MOQ and
+ * price the listing showed, and asks five specific questions, so it reads as a real buyer's
+ * enquiry and not a circular. Everything in it comes from the saved research; nothing is invented.
+ */
+export function inquiryBody(p: Product, s?: Supplier) {
+  const who = supplierShortName(s?.name);
+  const item = productPhrase(p);
+  const link = /^https:\/\/[^\s]+$/.test(s?.url || "") && /alibaba\./i.test(s?.url || "") && !/countrysearch|showroom|\/search|SearchText/i.test(s?.url || "") ? (s?.url as string) : "";
+  const moq = known(s?.moq), price = known(s?.price);
+  const seen = moq && price ? `Your listing shows an MOQ of ${moq} at ${price}.`
+    : moq ? `Your listing shows an MOQ of ${moq}.`
+    : price ? `Your listing shows a price of ${price}.` : "";
+  const must = p.origin === "request" ? known(p.requirements) : "";
+
+  const lines = [
+    who ? `Hello ${who} team,` : "Hello,",
+    "",
+    "I am writing from Oratech Lifestyle Pvt. Ltd. in Pune, India. We sell home, kitchen and personal care appliances in India under our own brands, OWNAIR and SEZNIK, mainly on Amazon India.",
+    "",
+    `We found your ${item}${link ? " on Alibaba" : ""} and are considering it for our range in India.${seen ? " " + seen : ""}`,
+    ...(link ? [link] : []),
+    ...(must ? ["", `What we need from this product: ${must}`] : []),
+    "",
+    "Before we go further, could you tell us:",
+    "",
+    "1. Your FOB price at your MOQ and at 1,000 pieces, with our logo and our own packaging.",
+    "2. Whether you can supply it for India: 230 V, 50 Hz and an Indian plug, if it is mains powered.",
+    "3. The sample cost and how soon a sample could be sent to Pune.",
+    "4. Which certificates and test reports you hold for this exact model.",
+    "5. Whether the design is your own (patent or private mould), and whether you already supply this model to any buyer in India.",
+    "",
+    "A specification sheet for this model, and your catalogue if you make similar products, would also help us.",
+    "",
+    "Thank you,",
+    "Product Sourcing Team",
+    "Oratech Lifestyle Pvt. Ltd., Pune, India",
+  ];
+  return lines.join("\n");
 }

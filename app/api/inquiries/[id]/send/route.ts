@@ -1,5 +1,6 @@
 import { fail, guard, json, today, validId } from "@/lib/server/http";
 import { EMAIL_RE, mailReady, sendMail } from "@/lib/server/mail";
+import { inquirySubject } from "@/lib/constants";
 
 type Ctx = { params: Promise<{ id: string }> };
 /** Most emails the site sends in one India day, across everyone. */
@@ -31,7 +32,7 @@ export async function POST(req: Request, ctx: Ctx) {
     const product = d.products.find((p) => p.id === q.pid);
     const name = String((product?.data as Record<string, unknown> | undefined)?.name || "product");
     try {
-      await sendMail(email, `Product inquiry: ${name} | Oratech Lifestyle Pvt. Ltd.`, text);
+      await sendMail(email, inquirySubject({ name }), text);
     } catch (e) {
       console.error(e);
       return json({ error: "send_failed", message: "The email could not be sent. Check the mailbox settings, then try again. Nothing was marked as sent." }, 502);

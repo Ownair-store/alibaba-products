@@ -203,7 +203,7 @@ export default function Panel() {
     await run(async () => {
       for (const k of picks) {
         const x = (p.suppliers || [])[k];
-        await api.saveInquiry(`${p.id}-${k}`, { pid: p.id, supplier: x.name || `Factory ${k + 1}`, url: /^https:\/\//.test(x.url || "") ? (x.url as string) : "", email: supEmail(x.email), body: inquiryBody(p), status: "Approved" });
+        await api.saveInquiry(`${p.id}-${k}`, { pid: p.id, supplier: x.name || `Factory ${k + 1}`, url: /^https:\/\//.test(x.url || "") ? (x.url as string) : "", email: supEmail(x.email), body: inquiryBody(p, x), status: "Approved" });
       }
     }, `${picks.length} factor${picks.length === 1 ? "y" : "ies"} approved. See Supplier inquiries.`);
   };
@@ -501,11 +501,19 @@ export default function Panel() {
               onDelete={isMine(drawerProduct) ? () => deleteSearch(drawerProduct.id) : undefined}
               onDraft={() => {
                 const s0 = (drawerProduct.suppliers || [])[0] || {};
-                setDrawer({ kind: "inquiry", draft: { pid: drawerProduct.id, supplier: s0.name || "", url: /^https:\/\//.test(s0.url || "") ? (s0.url as string) : "", email: supEmail(s0.email), body: inquiryBody(drawerProduct), status: "Draft" } });
+                setDrawer({ kind: "inquiry", draft: { pid: drawerProduct.id, supplier: s0.name || "", url: /^https:\/\//.test(s0.url || "") ? (s0.url as string) : "", email: supEmail(s0.email), body: inquiryBody(drawerProduct, s0), status: "Draft" } });
               }} />
           )}
           {drawer?.kind === "inquiry" && (
-            <InquiryForm key={drawer.draft.id || drawer.draft.pid} draft={drawer.draft}
+            <InquiryForm key={drawer.draft.id || drawer.draft.pid} draft={drawer.draft} mailOn={mailOn}
+              onSend={async (d) => {
+                const id = d.id || `${d.pid}-${Date.now().toString(36)}`;
+                const ok = await run(async () => {
+                  await api.saveInquiry(id, { pid: d.pid, supplier: d.supplier, url: d.url, email: d.email || "", body: d.body, status: "Approved" });
+                  await api.sendInquiry(id);
+                }, `Email sent to ${d.email}.`, "The email could not be sent. The inquiry is saved as approved, and nothing was marked as sent.");
+                if (ok) { setOpen(false); setView("inq"); }
+              }}
               productName={products.find((p) => p.id === drawer.draft.pid)?.name || ""}
               onClose={closeDrawer} onSave={saveInquiry}
               onDelete={async (id) => { const ok = await run(() => api.deleteInquiry(id), "Inquiry deleted.", "Couldn't delete. Try again."); if (ok) setOpen(false); }}

@@ -316,3 +316,5 @@ table.list{border-collapse:collapse;width:100%;min-width:920px}
 .photoform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .photoform .field{flex:1 1 260px;padding:8px 10px}
 .searchnote{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sendrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:14px}
+.sendrow .note{flex:1 1 220px;margin:0}
