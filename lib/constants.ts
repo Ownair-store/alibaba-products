@@ -80,3 +80,9 @@ Regards,
 Product Sourcing Team
 Oratech Lifestyle Pvt. Ltd.`;
 }
+
+/** The first email address written in a supplier's email field, or "" if there is none. */
+export function supplierEmail(v?: string): string {
+  const m = (v || "").match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/);
+  return m ? m[0] : "";
+}

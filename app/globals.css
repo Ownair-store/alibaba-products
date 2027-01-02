@@ -235,7 +235,7 @@ table.list{border-collapse:collapse;width:100%;min-width:920px}
 /* marketplace layout */
 .shell{min-height:100vh;display:flex;flex-direction:column}
 .util{background:#1b1f27;color:#d5d9e0;font-size:13px}
-.util-in,.hdr-in,.hero-in,.main{max-width:1360px;width:100%;margin:0 auto;padding-left:24px;padding-right:24px}
+.util-in,.hdr-in,.hero-in,.main{max-width:max(1360px,80vw);width:100%;margin:0 auto;padding-left:24px;padding-right:24px}
 .util-in{padding-top:8px;padding-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-between}
 .hdr{background:var(--panel);border-bottom:1px solid var(--line)}
 .hdr-in{padding-top:20px;padding-bottom:14px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
@@ -248,7 +248,7 @@ table.list{border-collapse:collapse;width:100%;min-width:920px}
 .search:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
 .search button{border:0;background:var(--accent);color:#fff;font-weight:600;padding:0 28px;min-height:48px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .who{color:var(--muted)}
-.hdr .tabs{max-width:1360px;margin:0 auto;padding:0 24px;border-bottom:0;gap:4px}
+.hdr .tabs{max-width:max(1360px,80vw);margin:0 auto;padding:0 24px;border-bottom:0;gap:4px}
 .hdr .tab{min-height:48px;padding:0 16px;font-size:15px}
 .hdr .ink{height:3px}
 .hero{background:var(--head);color:var(--head-ink)}
@@ -316,3 +316,13 @@ table.list{border-collapse:collapse;width:100%;min-width:920px}
 .photoform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .photoform .field{flex:1 1 260px;padding:8px 10px}
 .searchnote{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* photo loader */
+.ph{position:relative;overflow:hidden}
+.ph img{opacity:0;transition:opacity .35s var(--ease)}
+.ph.ready img{opacity:1}
+.dphoto.ph:not(.ready){min-height:200px}
+.phload{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,#eef0f4 25%,#f8f9fb 50%,#eef0f4 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.phload i{width:28px;height:28px;border-radius:50%;border:3px solid #d5d9e0;border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sup dd a{font-weight:600}

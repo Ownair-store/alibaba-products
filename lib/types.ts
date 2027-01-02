@@ -2,6 +2,8 @@ export type Supplier = {
   name?: string; url?: string; type?: string; years?: string; verified?: string;
   location?: string; moq?: string; price?: string; oem?: string; certs?: string;
   lead?: string; notes?: string;
+  /** Public business contact details, found by the scan. */
+  email?: string; phone?: string; website?: string; contact?: string; contactSrc?: string;
 };
 
 export type Product = {

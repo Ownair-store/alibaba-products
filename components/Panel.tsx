@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, type Session } from "@/lib/api";
-import { FLOW, HI, SHORT, STATUS, WEIGHTS, inquiryBody, isDemandUnique, isRejected } from "@/lib/constants";
+import { FLOW, HI, SHORT, STATUS, WEIGHTS, inquiryBody, isDemandUnique, isRejected, supplierEmail } from "@/lib/constants";
 import type { Inquiry, Meta, Product } from "@/lib/types";
 import Account from "./Account";
 import { InquiryForm, ProductReport, type InquiryDraft } from "./Drawer";
@@ -200,7 +200,7 @@ export default function Panel() {
     await run(async () => {
       for (const k of picks) {
         const x = (p.suppliers || [])[k];
-        await api.saveInquiry(`${p.id}-${k}`, { pid: p.id, supplier: x.name || `Factory ${k + 1}`, url: /^https:\/\//.test(x.url || "") ? (x.url as string) : "", body: inquiryBody(p), status: "Approved" });
+        await api.saveInquiry(`${p.id}-${k}`, { pid: p.id, supplier: x.name || `Factory ${k + 1}`, url: /^https:\/\//.test(x.url || "") ? (x.url as string) : "", email: supplierEmail(x.email), body: inquiryBody(p), status: "Approved" });
       }
     }, `${picks.length} factor${picks.length === 1 ? "y" : "ies"} approved. See Supplier inquiries.`);
   };
@@ -322,7 +322,7 @@ export default function Panel() {
         <div className="hero-in">
           <div className="hero-text">
             <h1>New products from around the world, checked against India</h1>
-            <p>Every morning the scan adds new finds, checks whether they already sell in India and lists Alibaba factories for the strongest ones. Factories are contacted only after your approval.</p>
+            <p>Twice a day the scan adds new finds from sites around the world, checks whether they already sell in India and lists factories and businesses with their contact details. Factories are contacted only after your approval.</p>
             <div className="stats">
               {stats.map(([n, label]) => (
                 <div key={label}><b>{loading ? 0 : <Count n={n} />}</b><span>{label}</span></div>
@@ -498,12 +498,13 @@ export default function Panel() {
               onDelete={isMine(drawerProduct) ? () => deleteSearch(drawerProduct.id) : undefined}
               onDraft={() => {
                 const s0 = (drawerProduct.suppliers || [])[0] || {};
-                setDrawer({ kind: "inquiry", draft: { pid: drawerProduct.id, supplier: s0.name || "", url: /^https:\/\//.test(s0.url || "") ? (s0.url as string) : "", body: inquiryBody(drawerProduct), status: "Draft" } });
+                setDrawer({ kind: "inquiry", draft: { pid: drawerProduct.id, supplier: s0.name || "", url: /^https:\/\//.test(s0.url || "") ? (s0.url as string) : "", email: supplierEmail(s0.email), body: inquiryBody(drawerProduct), status: "Draft" } });
               }} />
           )}
           {drawer?.kind === "inquiry" && (
             <InquiryForm key={drawer.draft.id || drawer.draft.pid} draft={drawer.draft}
               productName={products.find((p) => p.id === drawer.draft.pid)?.name || ""}
+              suppliers={products.find((p) => p.id === drawer.draft.pid)?.suppliers || []}
               onClose={closeDrawer} onSave={saveInquiry}
               onDelete={async (id) => { const ok = await run(() => api.deleteInquiry(id), "Inquiry deleted.", "Couldn't delete. Try again."); if (ok) setOpen(false); }}
               onToast={toast} />
